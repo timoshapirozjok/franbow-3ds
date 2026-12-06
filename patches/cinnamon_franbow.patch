@@ -1,0 +1,269 @@
+diff --git a/src/3ds/3ds_renderer.c b/src/3ds/3ds_renderer.c
+index e542734..13cf39d 100644
+--- a/src/3ds/3ds_renderer.c
++++ b/src/3ds/3ds_renderer.c
+@@ -6068,6 +6068,54 @@ static bool C3D_surfaceGetPixels(Renderer* base, int32_t surfaceID, uint8_t* out
+     return true;
+ }
+ 
++// Uploads top-down RGBA8 pixels into a surface's native tiled (RGBA4) texture storage.
++// Mirrors C3D_surfaceGetPixels / C3D_getSurfaceRegion so that createSpriteFromSurface
++// (which samples the surface through its UV region) reads the image back correctly.
++// Used to implement sprite_add / background_add for external image files.
++static void C3D_surfaceUploadPixels(Renderer* base, int32_t surfaceID, int32_t w, int32_t h,
++    const uint8_t* rgba) {
++    assert(base != NULL);
++    N3DSRenderer* renderer = (N3DSRenderer*)base;
++    if (rgba == NULL || !C3D_surfaceIdIsLive(renderer, surfaceID)) return;
++    N3DSSurface* surface = &renderer->surfaces[surfaceID];
++    if (surface->texFormat != GPU_RGBA4) return;
++    int32_t W = surface->texWidth;
++    int32_t H = surface->texHeight;
++    if (W < 8 || H < 8 || (W & 7) != 0 || (H & 7) != 0) return;
++    if (w > W) w = W;
++    if (h > H) h = H;
++    if (w <= 0 || h <= 0) return;
++
++    size_t texels = (size_t)W * (size_t)H;
++    uint16_t* tiled = (uint16_t*)malloc(texels * sizeof(uint16_t));
++    if (tiled == NULL) return;
++    memset(tiled, 0, texels * sizeof(uint16_t));
++
++    int32_t yOff = surface->topAligned ? 0 : (H - h);
++    uint32_t tilesPerRow = (uint32_t)(W / 8);
++    for (int32_t y = 0; y < h; ++y) {
++        int32_t ty = yOff + y;
++        const uint8_t* srcRow = rgba + (size_t)y * (size_t)w * 4u;
++        uint32_t tileRow = (uint32_t)(ty >> 3) * tilesPerRow;
++        for (int32_t x = 0; x < w; ++x) {
++            uint8_t r = srcRow[(size_t)x * 4u + 0u];
++            uint8_t g = srcRow[(size_t)x * 4u + 1u];
++            uint8_t b = srcRow[(size_t)x * 4u + 2u];
++            uint8_t a = srcRow[(size_t)x * 4u + 3u];
++            uint16_t v = (uint16_t)(((uint16_t)(r >> 4) << 12) | ((uint16_t)(g >> 4) << 8) |
++                ((uint16_t)(b >> 4) << 4) | (uint16_t)(a >> 4));
++            uint32_t tile = tileRow + (uint32_t)(x >> 3);
++            tiled[(size_t)tile * 64u + C3D_mortonLut[((ty & 7) << 3) | (x & 7)]] = v;
++        }
++    }
++
++    n3ds_c3dFlush(&renderer->drawContext);
++    C3D_TexUpload(&surface->tex, tiled);
++    C3D_TexFlush(&surface->tex);
++    surface->samplingReady = true;
++    free(tiled);
++}
++
+ static void C3D_drawTiledPart(Renderer* base, int32_t tpagIndex, int32_t srcX,
+     int32_t srcY, int32_t srcW, int32_t srcH, float dstX, float dstY, float dstW, float dstH,
+     uint32_t color, float alpha) {
+@@ -7198,6 +7246,7 @@ static RendererVtable gN3DSRendererVtable = {
+     .surfaceFree = C3D_surfaceFree,
+     .surfaceCopy = C3D_surfaceCopy,
+     .surfaceGetPixels = C3D_surfaceGetPixels,
++    .surfaceUploadPixels = C3D_surfaceUploadPixels,
+     .drawTiledPart = C3D_drawTiledPart,
+     .gpuSetShader = C3D_gpuSetShader,
+     .gpuResetShader = C3D_gpuResetShader,
+diff --git a/src/3ds/main.c b/src/3ds/main.c
+index 7d5dc86..efc810d 100644
+--- a/src/3ds/main.c
++++ b/src/3ds/main.c
+@@ -129,6 +129,7 @@ static float n3ds_appGetRoomFrameRate(const Runner* runner) {
+ typedef struct {
+     bool initialized;
+     bool touchHeld;
++    bool rightHeld;
+     double cursorX;
+     double cursorY;
+ } N3DSTouchMouseState;
+@@ -252,19 +253,26 @@ static void n3ds_appSetMousePos(
+ #endif
+ 
+ static void n3ds_appSyncTouchMouse(
+-    N3DSTouchMouseState* state, Runner* runner, int32_t gameW, int32_t gameH, u32 held,
+-    const N3DSRunnerSettings* settings) {
++    N3DSTouchMouseState* state, Runner* runner, int32_t gameW, int32_t gameH, u32 down, u32 held,
++    circlePosition circle, const N3DSRunnerSettings* settings) {
+     if (state == NULL || runner == NULL || runner->mouse == NULL) return;
+     if (gameW <= 0) gameW = 1;
+     if (gameH <= 0) gameH = 1;
+ 
+     RunnerMouse_beginFrame(runner->mouse);
+ #if !N3DS_ENABLE_TOUCH_MOUSE
++    (void)down;
+     (void)held;
++    (void)circle;
++    (void)settings;
+     if (state->touchHeld) {
+         RunnerMouse_onButtonUp(runner->mouse, GML_MB_LEFT);
+     }
++    if (state->rightHeld) {
++        RunnerMouse_onButtonUp(runner->mouse, GML_MB_RIGHT);
++    }
+     state->touchHeld = false;
++    state->rightHeld = false;
+     state->initialized = false;
+     return;
+ #else
+@@ -277,7 +285,8 @@ static void n3ds_appSyncTouchMouse(
+     state->cursorX = n3ds_appClampDouble(state->cursorX, 0.0, (double)gameW - 1.0);
+     state->cursorY = n3ds_appClampDouble(state->cursorY, 0.0, (double)gameH - 1.0);
+ 
+-    bool touchHeld = settings->touchMouse && (held & KEY_TOUCH) != 0;
++    bool mouseEnabled = settings->touchMouse != 0;
++    bool touchHeld = mouseEnabled && (held & KEY_TOUCH) != 0;
+     touchPosition touch;
+     memset(&touch, 0, sizeof(touch));
+     if (touchHeld) hidTouchRead(&touch);
+@@ -291,14 +300,34 @@ static void n3ds_appSyncTouchMouse(
+         double top = (N3DS_TOP_SCREEN_HEIGHT - gameH * scaleY) * 0.5;
+         state->cursorX = (((touch.px + 0.5) * width / N3DS_BOTTOM_SCREEN_WIDTH) - left) / scaleX;
+         state->cursorY = (touch.py + 0.5 - top) / scaleY;
+-        state->cursorX = n3ds_appClampDouble(state->cursorX, 0.0, (double)gameW - 1.0);
+-        state->cursorY = n3ds_appClampDouble(state->cursorY, 0.0, (double)gameH - 1.0);
+-        if (!state->touchHeld) RunnerMouse_onButtonDown(runner->mouse, GML_MB_LEFT);
+-    } else if (state->touchHeld) {
+-        RunnerMouse_onButtonUp(runner->mouse, GML_MB_LEFT);
++    } else if (mouseEnabled) {
++        // Move the mouse cursor with the circle pad (and the C-stick, when present) so that
++        // mouse-driven games are playable without the touch screen. Touch always wins.
++        double speed = 4.0;
++        double dx = (double)circle.dx;
++        double dy = (double)circle.dy;
++        if (held & KEY_CSTICK_RIGHT) dx += 156.0;
++        if (held & KEY_CSTICK_LEFT) dx -= 156.0;
++        if (held & KEY_CSTICK_UP) dy += 156.0;
++        if (held & KEY_CSTICK_DOWN) dy -= 156.0;
++        state->cursorX += (dx / 156.0) * speed;
++        state->cursorY -= (dy / 156.0) * speed;
+     }
+ 
+-    state->touchHeld = touchHeld;
++    state->cursorX = n3ds_appClampDouble(state->cursorX, 0.0, (double)gameW - 1.0);
++    state->cursorY = n3ds_appClampDouble(state->cursorY, 0.0, (double)gameH - 1.0);
++
++    // Touch or A = left click, B = right click. Keyboard/gamepad mappings still run in parallel,
++    // which is harmless for mouse-only games and vice-versa.
++    bool leftDown = mouseEnabled && (touchHeld || (held & KEY_A) != 0);
++    bool rightDown = mouseEnabled && (held & KEY_B) != 0;
++    if (leftDown && !state->touchHeld) RunnerMouse_onButtonDown(runner->mouse, GML_MB_LEFT);
++    if (!leftDown && state->touchHeld) RunnerMouse_onButtonUp(runner->mouse, GML_MB_LEFT);
++    if (rightDown && !state->rightHeld) RunnerMouse_onButtonDown(runner->mouse, GML_MB_RIGHT);
++    if (!rightDown && state->rightHeld) RunnerMouse_onButtonUp(runner->mouse, GML_MB_RIGHT);
++    state->touchHeld = leftDown;
++    state->rightHeld = rightDown;
++
+     n3ds_appSetMousePos(runner, state->cursorX, state->cursorY, gameW, gameH);
+ #endif
+ }
+@@ -785,7 +814,8 @@ static bool n3ds_appPollFrameInput(N3DSApplication* app, Runner* runner, const G
+         gameW = runner->renderGameW;
+         gameH = runner->renderGameH;
+     }
+-    n3ds_appSyncTouchMouse(&app->touchMouse, runner, gameW, gameH, held, &app->settings);
++    n3ds_appSyncTouchMouse(
++        &app->touchMouse, runner, gameW, gameH, down, held, circle, &app->settings);
+     if (app->settings.gamepadApiEnabled) {
+         n3ds_padSyncPrimary(runner->gamepads, held, circle);
+     } else {
+diff --git a/src/collision.h b/src/collision.h
+index 921b52a..d2c3083 100644
+--- a/src/collision.h
++++ b/src/collision.h
+@@ -440,7 +440,11 @@ static inline bool Collision_pointInInstance(Sprite* spr, Instance* inst, GMLRea
+     // inclusive; bbox mode 1 means the full image, as Collision_computeBBox treats it. Without this a sprite drawn
+     // on a large transparent canvas (a settings toggle whose canvas is the whole panel) answered to clicks anywhere
+     // on the canvas.
+-    if (spr->bboxMode != 1 &&
++    // Some sprites (e.g. transparent hitbox sprites made by the bool-ratio/pixel floor) store a degenerate box
++    // (right < left / bottom < top). GameMaker still registers the mouse/point over the full sprite rectangle for
++    // those, so only apply the bounding-box gate when the box is non-degenerate.
++    bool bboxNonDegenerate = spr->marginRight >= spr->marginLeft && spr->marginBottom >= spr->marginTop;
++    if (spr->bboxMode != 1 && bboxNonDegenerate &&
+         (ix < spr->marginLeft || ix > spr->marginRight || iy < spr->marginTop || iy > spr->marginBottom)) return false;
+ 
+     if (Collision_hasFrameMasks(spr)) {
+diff --git a/src/vm_builtins.c b/src/vm_builtins.c
+index 16c27f2..6814795 100644
+--- a/src/vm_builtins.c
++++ b/src/vm_builtins.c
+@@ -8,6 +8,7 @@
+ #include "json_writer.h"
+ #include "real_type.h"
+ #include "renderer.h"
++#include "image/image_decoder.h"
+ #include "runner.h"
+ #include "runner_gamepad.h"
+ #include "matrix_math.h"
+@@ -13470,10 +13471,67 @@ static RValue builtin_surface_get_texture(VMContext* ctx, RValue* args, MAYBE_UN
+ }
+ 
+ // Sprite functions
++// sprite_add(fname, imgnumb, removeback, smooth, xorig, yorig)
++// Loads an external image file (PNG, etc.) into a brand new sprite. Built on top of
++// surface upload + createSpriteFromSurface; platforms that don't provide those fall back to a stub.
+ static RValue builtin_sprite_add(VMContext* ctx, RValue* args, MAYBE_UNUSED int32_t argCount) {
+-    logStubbedFunction(ctx, "sprite_add");
+-    // Return 1, so that a sprite_exists check passes
+-    return RValue_makeInt32(1);
++    Runner* runner = ctx->runner;
++    if (runner == nullptr || runner->renderer == nullptr || runner->fileSystem == nullptr ||
++        runner->renderer->vtable->surfaceUploadPixels == nullptr ||
++        runner->renderer->vtable->createSpriteFromSurface == nullptr) {
++        logStubbedFunction(ctx, "sprite_add");
++        // Return 1, so that a sprite_exists check passes
++        return RValue_makeInt32(1);
++    }
++
++    const char* fname = (args[0].type == RVALUE_STRING ? args[0].string : "");
++    bool removeback = argCount > 2 ? RValue_toBool(args[2]) : false;
++    bool smooth = argCount > 3 ? RValue_toBool(args[3]) : false;
++    int32_t xorig = argCount > 4 ? RValue_toInt32(args[4]) : 0;
++    int32_t yorig = argCount > 5 ? RValue_toInt32(args[5]) : 0;
++    if (fname == nullptr || fname[0] == '\0') {
++        logWarn("sprite_add: empty file name\n");
++        return RValue_makeInt32(1);
++    }
++
++    uint8_t* fileData = nullptr;
++    int32_t fileSize = 0;
++    if (!runner->fileSystem->vtable->readFileBinary(
++            runner->fileSystem, fname, &fileData, &fileSize) ||
++        fileData == nullptr || fileSize <= 0) {
++        logWarn("sprite_add: could not read '%s'\n", fname);
++        return RValue_makeInt32(1);
++    }
++
++    int imageW = 0;
++    int imageH = 0;
++    uint8_t* rgba = ImageDecoder_decodeToRgba(fileData, (size_t) fileSize, false, &imageW, &imageH);
++    free(fileData);
++    if (rgba == nullptr || imageW <= 0 || imageH <= 0) {
++        logWarn("sprite_add: could not decode '%s'\n", fname);
++        free(rgba);
++        return RValue_makeInt32(1);
++    }
++
++    // NOTE: imgnumb (horizontal frame strips) is not split here; the whole image is used as a
++    // single frame. Renderer_resolveTPAGIndex wraps the subimage index, so this stays safe.
++    int32_t surfaceId = Renderer_createSurface(runner->renderer, imageW, imageH);
++    if (surfaceId < 0) {
++        logWarn("sprite_add: could not create surface for '%s' (%dx%d)\n", fname, imageW, imageH);
++        free(rgba);
++        return RValue_makeInt32(1);
++    }
++    runner->renderer->vtable->surfaceUploadPixels(
++        runner->renderer, surfaceId, imageW, imageH, rgba);
++    free(rgba);
++
++    int32_t spriteIndex = runner->renderer->vtable->createSpriteFromSurface(
++        runner->renderer, surfaceId, 0, 0, imageW, imageH, removeback, smooth, xorig, yorig);
++    runner->renderer->vtable->surfaceFree(runner->renderer, surfaceId);
++    logInfo("sprite_add: '%s' %dx%d surface=%d sprite=%d\n", fname, imageW, imageH, surfaceId,
++        spriteIndex);
++    if (spriteIndex < 0) return RValue_makeInt32(1);
++    return RValue_makeInt32(spriteIndex);
+ }
+ 
+ static RValue builtin_sprite_exists(VMContext* ctx, RValue* args, MAYBE_UNUSED int32_t argCount) {
