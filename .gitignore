@@ -1,0 +1,13 @@
+data.win
+game.droid
+game.unx
+*.ogg
+*.apk
+*.obb
+*.cia
+*.3dsx
+*.elf
+cinnamon-runner/
+build/
+*.zip
+.DS_Store
