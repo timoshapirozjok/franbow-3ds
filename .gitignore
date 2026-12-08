@@ -1,3 +1,4 @@
+# Game data and build outputs — never commit these
 data.win
 game.droid
 game.unx
@@ -7,7 +8,19 @@ game.unx
 *.cia
 *.3dsx
 *.elf
-cinnamon-runner/
-build/
 *.zip
+
+# Local clones and work directories
+cinnamon-runner/
+cinnamon-preprocessor/
+build/
+work/
+dist/
+
+# Python
+__pycache__/
+*.pyc
+
+# OS
 .DS_Store
+Thumbs.db

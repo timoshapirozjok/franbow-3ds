@@ -1,23 +1,39 @@
-# Full guide — Fran Bow on Nintendo 3DS
+# Fran Bow on Nintendo 3DS — full guide (standalone app)
+
+Expanded write-up for Reddit/GBAtemp. The 3DS build is a **dedicated application**
+(not a Cinnamon Launcher entry): install the CIA, drop in `data.win`, play.
 
 > Requires **your own** copy of Fran Bow. No game files are provided here.
 
+---
+
 ## 0. Background
 
-Fran Bow (before the 2023 Unity remake) is a **GameMaker: Studio** game. GameMaker games ship as
-**bytecode** in a `data.win` file, which any compatible runner can execute. **Cinnamon** is an
-open-source reimplementation of the GameMaker runner for the Nintendo 3DS / Wii / Wii U
-(Project Sunshine). This guide runs Fran Bow on the 3DS through Cinnamon.
+Fran Bow (before the 2023 remake) is a **GameMaker: Studio** game. GameMaker games
+ship as **bytecode** in a `data.win` file, which a compatible runner can execute.
+**Cinnamon** is an open-source reimplementation of the GameMaker runner for the
+Nintendo 3DS, Wii and Wii U (part of *Project Sunshine*).
 
-**Use the legacy GameMaker build** (the current Unity build will not work):
-- **GOG:** *Fran Bow GameMaker Legacy* in the **Extras** section (or the offline legacy installer).
+**You must use the legacy GameMaker build** (the current Unity build will not work):
+
+- **GOG:** *Fran Bow GameMaker Legacy* in the **Extras** section (or the offline
+  legacy installer).
 - **Steam:** choose the *"Game Maker Legacy"* launch option.
 
-Fran Bow's data is bytecode version **15**.
+---
 
 ## 1. Prep the game data
 
-Find `data.win` in your legacy install (next to `Fran Bow.exe`).
+Find `data.win` next to `Fran Bow.exe` in your legacy install. Fran Bow is
+bytecode **15**.
+
+The 3DS renderer cannot draw directly from the original archive, so the game
+data must be **preprocessed** once into `gfx/atlas.bin`, `audio/*.bin`, `.ogg`
+music and loose `.png` files. In this standalone build those preprocessed assets
+are **bundled inside the app (RomFS)**, so the console only needs your own
+`data.win`.
+
+---
 
 ## 2. Build the Cinnamon preprocessor
 
@@ -34,75 +50,113 @@ cmake --build build/pp --parallel
 ```sh
 ./build/pp/cinnamon-preprocessor "/path/to/Fran Bow/data.win" \
     --target 3ds \
-    --output "/path/to/SD/3ds/cinnamon/franbow"
+    --output "work/franbow"
 ```
 
-`--output` is the final game folder; the launcher scans `/3ds/cinnamon/<game>/data.win`.
-Textures/audio are externalised into `gfx/atlas.bin`, `audio/sound_bank.bin`, `audio/streamed.bin`.
-
-## 4. Copy the included files
-
-The game also loads loose `.png` files (book pages, notes, ads). The preprocessor copies the
-`.ogg` music but **not** the PNGs — copy them yourself:
-
-```sh
-cp "/path/to/Fran Bow/"*.png "/path/to/SD/3ds/cinnamon/franbow/"
-```
-
-Resulting layout:
+The preprocessor writes:
 
 ```
-/3ds/cinnamon/franbow/
-  data.win
+work/franbow/
+  data.win                 (unchanged, byte-identical)
   gfx/atlas.bin
   audio/sound_bank.bin
   audio/streamed.bin
-  *.ogg   (music)
-  *.png   (included files)
-  icon.ico
-  Saves_Location.txt
+  *.ogg                    (music)
 ```
 
-## 5. Build the patched runner
+Fran Bow also loads loose `.png` files (book pages, ads, etc.). The preprocessor
+copies the `.ogg` music but **not** the PNGs — copy them yourself:
 
 ```sh
-./build.sh          # clones Cinnamon, applies patches/, builds the .cia/.3dsx
+cp "/path/to/Fran Bow/"*.png work/franbow/
 ```
 
-Or build Cinnamon manually with devkitPro and apply `patches/cinnamon_franbow.patch`:
+> Shortcut: `./build.sh "/path/to/Fran Bow/data.win"` does steps 2–4 for you.
+
+---
+
+## 4. Build the standalone 3DS app
+
+Install devkitPro (`3ds-dev`, `3ds-libvorbisidec`, `3ds-libogg`, plus `tex3ds`,
+which ships with `3ds-dev`). Then, from this repository:
 
 ```sh
-sudo dkp-pacman -Syu --needed 3ds-dev 3ds-libvorbisidec 3ds-libogg
-git clone --depth 1 https://github.com/Project-Sunshine-Native/cinnamon-runner
+./build_standalone.sh work/franbow
+# -> dist/franbow3ds.cia
+# -> dist/franbow3ds.3dsx
+```
+
+The script:
+
+1. clones Cinnamon at the pinned commit and applies
+   `patches/cinnamon_franbow_standalone.patch`;
+2. stages every preprocessed asset except `data.win` into
+   `cinnamon-runner/resources/3ds/romfs/franbow` (hard links, so it does not
+   duplicate 250 MB on disk);
+3. generates the original lower-screen artwork, icon and banner;
+4. builds the `3ds-franbow` CMake preset.
+
+Manual equivalent:
+
+```sh
+source /etc/profile.d/devkit-env.sh
 cd cinnamon-runner
-git apply ../patches/cinnamon_franbow.patch
-cmake --preset 3ds && cmake --build --preset 3ds
-# -> build/3dsx/cinnamon.cia
+cmake --preset 3ds-franbow
+cmake --build --preset 3ds-franbow
 ```
 
-## 6. Install & play
+> The `franbow3ds.cia` contains game assets derived from the legacy build; keep
+> it for personal use and do not redistribute it.
 
-1. Copy the game folder to the SD card.
-2. Install `cinnamon.cia` with **FBI**.
-3. Launch **Cinnamon Launcher**, select **Fran Bow**, press **A**.
-4. Saves go to `/3ds/cinnamon/saves/Fran_Bow/`.
+---
 
-**Controls:** circle pad moves the cursor, **A = left click**, **B = right click**, touch screen
-also acts as the mouse.
+## 5. Install & play
+
+1. Install `dist/franbow3ds.cia` with **FBI**.
+2. Create `/3ds/franbow3ds/` on the SD card and copy **only** your `data.win`:
+   ```
+   /3ds/franbow3ds/data.win
+   ```
+3. Launch **Fran Bow** from the 3DS HOME menu.
+
+Saves go to `/3ds/franbow3ds/saves/`.
+
+### Controls
+
+| Input | Action |
+|---|---|
+| Stylus on the lower screen | moves the pointer (never clicks) |
+| Circle pad / C-stick | moves the pointer (analog speed) |
+| **A** | left click |
+| **B** | right click |
+| **START + SELECT** | quit |
+| **SELECT** | diagnostics overlay |
+
+The lower screen is a themed Fran Bow touch pad: the top 320×192 is the aiming
+area, while the 48 px legend strip with the A/B decorations is ignored so a
+resting thumb cannot move the cursor.
+
+---
 
 ## Tuning / troubleshooting
 
 | Problem | Fix |
 |---|---|
-| Out of memory (Old 3DS) | Re-run preprocessor with `--texture-format etc1a4` and/or `--atlas-page-mode 512` |
-| Slowdowns | Expected on Old 3DS (interpreter, no native scripts yet); use New 3DS |
-| Missing images (notes/ads) | You forgot step 4 (copy the `.png` files) |
-| Black screen on boot | Wrong game version (Unity instead of GameMaker) or bad data path |
-| Item in inventory won't select | Make sure you built with `patches/cinnamon_franbow.patch` (bug #3) |
+| Out of memory (Old 3DS) | Re-run the preprocessor with `--texture-format etc1a4` and/or `--atlas-page-mode 512`, then rebuild the app |
+| Slowdowns | Expected on Old 3DS (interpreter, no native scripts yet); try New 3DS |
+| Some scene/feature broken | Cinnamon may have an unimplemented GameMaker builtin — report on the Cinnamon repo |
+| Missing images (book/ads) | Re-run step 3 and make sure the `.png` files are inside the preprocessed folder before building |
+| Black screen on boot | `data.win` is missing from `/3ds/franbow3ds/`, is the Unity build, or does not match the bundled assets |
+| Assets out of sync after a game update | Re-run the preprocessor on the new `data.win` and rebuild the app |
+| `tex3ds is required` at configure time | Install `3ds-dev` / `tex3ds` and re-run `build_standalone.sh` |
 
-Enable **Debug logging** in the launcher settings for `/3ds/cinnamon/runner_log.txt`.
+Enable **Debug logging** in the in-game settings to get
+`/3ds/franbow3ds/runner_log.txt` for diagnostics.
+
+---
 
 ## Credits
 
-- **Cinnamon / Butterscotch** — Project Sunshine (engine).
+- **Cinnamon / Butterscotch** — Project Sunshine (engine, all the hard work).
 - Fran Bow © **Killmonday Games**. Buy the game; no files are redistributed here.
+- Please don't sell anything built with Cinnamon — the authors explicitly ask you not to.

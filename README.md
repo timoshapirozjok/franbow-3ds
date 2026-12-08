@@ -6,61 +6,102 @@ GameMaker runner by Project Sunshine.
 
 ![Fran Bow on 3DS](screenshots/screenshot_dialogue.png)
 
-This repo contains **engine patches**, a **build script**, a **guide**, and **screenshots**.
+The 3DS build is a **dedicated application**: install the CIA, drop in your own `data.win`, play.
+No Cinnamon Launcher entry is needed.
+
+This repo contains **engine patches**, **build scripts**, a **guide** and **screenshots**.
 It contains **no game files** — you must own Fran Bow.
+
+> The prebuilt `.cia` is **not** distributed here. The standalone app bundles assets derived from
+> the game, so build it yourself from your own copy.
+
+## Features
+
+- Dedicated **"Fran Bow"** icon on the HOME menu (standalone CIA, not a launcher entry).
+- Preprocessed graphics, audio and music are bundled in the app's RomFS — only `data.win` goes
+  on the SD card.
+- Themed lower screen with an aiming area and an A/B button legend.
+- Circle pad / C-stick / stylus cursor, **A = left click**, **B = right click**.
+- Saves in `/3ds/franbow3ds/saves/`.
 
 ## Requirements
 
 - Your own copy of **Fran Bow — the GameMaker Legacy build** (NOT the Unity version):
   - **GOG:** *Fran Bow GameMaker Legacy* in **Extras** (or the offline legacy installer).
   - **Steam:** the *"Game Maker Legacy"* launch option.
-- A modded 3DS (Luma3DS). **New 3DS/2DS recommended** (RAM).
-- devkitPro (only if you rebuild the runner) — the preprocessor just needs a C compiler + CMake.
+- A modded 3DS (Luma3DS). **New 3DS / New 2DS recommended** (RAM).
+- For building: devkitPro (`3ds-dev`, `3ds-libvorbisidec`, `3ds-libogg`), CMake, a C compiler,
+  `git`, Python 3 + Pillow.
 
 ## Quick start
 
 ```sh
-# 1. Build the preprocessor
-git clone --depth 1 https://github.com/Project-Sunshine-Native/cinnamon-preprocessor
-cmake -S cinnamon-preprocessor -B build/pp -DCMAKE_BUILD_TYPE=Release
-cmake --build build/pp --parallel
+git clone https://github.com/timoshapirozjok/franbow-3ds
+cd franbow-3ds
 
-# 2. Preprocess your legacy data.win for 3DS
-./build/pp/cinnamon-preprocessor "/path/to/Fran Bow/data.win" \
-    --target 3ds --output "/path/to/SD/3ds/cinnamon/franbow"
-
-# 3. Copy the game's loose .png included-files too
-cp "/path/to/Fran Bow/"*.png "/path/to/SD/3ds/cinnamon/franbow/"
-
-# 4. Build the patched Cinnamon runner (or use a prebuilt .cia)
-./build.sh
-# -> cinnamon-runner/build/3dsx/cinnamon.cia
-
-# 5. Install the .cia with FBI, launch Cinnamon Launcher -> Fran Bow
+# One command: preprocess your data.win, stage the assets, build the CIA.
+./build.sh "/path/to/Fran Bow/data.win"
+# -> dist/franbow3ds.cia
+# -> dist/franbow3ds.3dsx
 ```
 
-Point-and-click controls on 3DS: **circle pad = cursor, A = left click, B = right click**
-(touch screen also works as mouse).
+Then:
 
-See **[GUIDE.md](GUIDE.md)** for the full walk-through and troubleshooting.
+1. Install `dist/franbow3ds.cia` with **FBI**.
+2. Create `/3ds/franbow3ds/` on the SD card and copy **only** your own `data.win` there:
+   ```
+   /3ds/franbow3ds/data.win
+   ```
+3. Launch **Fran Bow** from the HOME menu.
 
-## Engine patches (`patches/cinnamon_franbow.patch`)
+## Manual build
+
+If you already have a preprocessed folder (`data.win`, `gfx/atlas.bin`, `audio/*.bin`, `*.ogg`,
+loose `*.png`):
+
+```sh
+./build_standalone.sh /path/to/preprocessed/franbow
+```
+
+The script clones Cinnamon at the pinned commit, applies
+`patches/cinnamon_franbow_standalone.patch`, stages every asset except `data.win` into the RomFS
+(hard links, no extra 250 MB copy), generates the original UI artwork and builds the
+`3ds-franbow` CMake preset.
+
+Preprocessing itself is described in **[GUIDE.md](GUIDE.md)**.
+
+## Engine patches
+
+### `patches/cinnamon_franbow_standalone.patch` (main)
 
 1. **`sprite_add` support** — Fran Bow loads notes/newspapers from external PNGs via `sprite_add`
-   (stubbed in Cinnamon). Implemented using the PNG decoder + surface + `createSpriteFromSurface`;
-   added the missing `surfaceUploadPixels` for the 3DS renderer.
-2. **Point-and-click mouse input** — added circle-pad cursor + A/B mouse buttons on top of the
+   (stubbed in Cinnamon). Implemented with the PNG decoder + surface + `createSpriteFromSurface`;
+   adds the missing `surfaceUploadPixels` for the 3DS renderer.
+2. **Point-and-click mouse input** — circle-pad cursor + A/B mouse buttons on top of the
    touch-only mouse.
 3. **Inventory fix** — item slots use a hitbox sprite (`spr_64debug`) with a degenerate bounding
    box; the engine never considered the cursor "over" it. Falls back to the full sprite rectangle
    when the bbox is degenerate.
+4. **Standalone packaging** — `N3DS_FRANBOW_STANDALONE` CMake option, `3ds-franbow` preset,
+   RomFS asset staging, themed lower-screen UI (`3ds_franbow_ui.c`), `data.win`-only SD layout.
+
+### `patches/cinnamon_franbow.patch` (legacy)
+
+The older launcher-based variant: the same three gameplay fixes without the standalone packaging.
+Use it if you prefer to run Fran Bow as a game folder inside **Cinnamon Launcher**.
+
+## Legal
+
+- **Cinnamon / Butterscotch** are licensed under **AGPL-3.0**. The patches are derivative works
+  and are distributed under the same license (see `LICENSE`). If you distribute a compiled
+  binary, you must also make the corresponding source available.
+- **Fran Bow** © **Killmonday Games**. No game data is included. Buy the game and build your own
+  assets. Do not redistribute the resulting CIA — it contains assets derived from the game.
+- This project is not affiliated with or endorsed by Killmonday Games.
 
 ## Credits
 
 - **Cinnamon / Butterscotch / Project Sunshine** — the engine.
 - **Fran Bow** © Killmonday Games.
 
-## Disclaimer
-
-No game files are distributed here. Fran Bow is commercial — buy it and build your own data.
-Please don't sell anything built with Cinnamon. This project is not affiliated with Killmonday Games.
+See **[CREDITS.md](CREDITS.md)** for details.
