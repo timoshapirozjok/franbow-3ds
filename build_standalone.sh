@@ -11,7 +11,10 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "$0")" && pwd)"
 GAME="${1:-$ROOT/work/franbow}"
 RUNNER="$ROOT/cinnamon-runner"
-PATCH="$ROOT/patches/cinnamon_franbow_standalone.patch"
+PATCHES=(
+  "$ROOT/patches/cinnamon_franbow_standalone.patch"
+  "$ROOT/patches/cinnamon_franbow_autodetect.patch"
+)
 ROMFS="$RUNNER/resources/3ds/romfs/franbow"
 OUT="$ROOT/dist"
 BASE_COMMIT="${CINNAMON_COMMIT:-51567a7}"
@@ -40,16 +43,18 @@ if [[ ! -d "$RUNNER/.git" ]]; then
   git -C "$RUNNER" checkout "$BASE_COMMIT"
 fi
 
-if git -C "$RUNNER" apply --check "$PATCH" 2>/dev/null; then
-  git -C "$RUNNER" apply "$PATCH"
-  echo "Applied $PATCH"
-elif git -C "$RUNNER" apply --reverse --check "$PATCH" 2>/dev/null; then
-  echo "Standalone patch already applied."
-else
-  echo "ERROR: $PATCH does not apply to the current cinnamon-runner tree." >&2
-  echo "Use a clean checkout of commit $BASE_COMMIT (delete cinnamon-runner/ and rerun)." >&2
-  exit 1
-fi
+for PATCH in "${PATCHES[@]}"; do
+  if git -C "$RUNNER" apply --check "$PATCH" 2>/dev/null; then
+    git -C "$RUNNER" apply "$PATCH"
+    echo "Applied $(basename "$PATCH")"
+  elif git -C "$RUNNER" apply --reverse --check "$PATCH" 2>/dev/null; then
+    echo "Already applied: $(basename "$PATCH")"
+  else
+    echo "ERROR: $PATCH does not apply to the current cinnamon-runner tree." >&2
+    echo "Use a clean checkout of commit $BASE_COMMIT (delete cinnamon-runner/ and rerun)." >&2
+    exit 1
+  fi
+done
 
 # 2. Stage every preprocessed asset except data.win into the RomFS.
 #    Hard links keep the source tree untouched and avoid a second 250 MB copy.

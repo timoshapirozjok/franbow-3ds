@@ -19,10 +19,10 @@ preprocess your own `data.win` once.
    [Project Sunshine Preprocessor](https://project-sunshine-native.github.io/website/patcher.html)
    in a desktop browser. Choose **Other** + **3DS**, select the folder that contains your legacy
    `data.win`, and click **Preprocess**.
-3. Extract the downloaded zip. It contains `3ds/cinnamon/<your folder>/` with `data.win`, `gfx/`,
-   `audio/`, music and PNGs. Then either:
-   - rename that folder to `franbow` and place it at `/3ds/cinnamon/franbow/`, **or**
-   - copy its contents into `/3ds/franbow3ds/`.
+3. Extract the downloaded zip to the **root of your SD card**. It contains
+   `3ds/cinnamon/<your folder>/` with `data.win`, `gfx/`, `audio/`, music and PNGs. The app
+   auto-detects a single preprocessed game folder under `/3ds/cinnamon/`, so **no renaming is
+   needed**. (You can also rename it to `franbow` or copy its contents into `/3ds/franbow3ds/`.)
 4. Launch **Fran Bow** from the HOME menu.
 
 Already have a preprocessed folder at `/3ds/cinnamon/franbow/` from the launcher version? Just

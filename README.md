@@ -25,10 +25,10 @@ It contains **no game files** — you must own Fran Bow.
    [Project Sunshine Preprocessor](https://project-sunshine-native.github.io/website/patcher.html),
    choose **Other** + **3DS**, select the folder that contains your legacy `data.win`, and click
    **Preprocess**.
-3. **Copy the result to the SD card.** Extract the downloaded zip. You will get
-   `3ds/cinnamon/<your folder>/` with `data.win`, `gfx/`, `audio/`, music and PNGs. Then either:
-   - rename that folder to `franbow` and place it at `/3ds/cinnamon/franbow/`, **or**
-   - copy its contents into `/3ds/franbow3ds/`.
+3. **Extract the zip to the root of your SD card.** You get
+   `3ds/cinnamon/<your folder>/` with `data.win`, `gfx/`, `audio/`, music and PNGs. The app
+   auto-detects a single preprocessed game folder under `/3ds/cinnamon/`, so **no renaming is
+   needed**. (You can also rename it to `franbow` or copy its contents into `/3ds/franbow3ds/`.)
 4. Launch **Fran Bow** from the HOME menu.
 
 If you already have a preprocessed folder at `/3ds/cinnamon/franbow/` from the launcher version,
@@ -96,6 +96,11 @@ Preprocessing itself is described in **[GUIDE.md](GUIDE.md)**.
    when the bbox is degenerate.
 4. **Standalone packaging** — `N3DS_FRANBOW_STANDALONE` CMake option, `3ds-franbow` preset,
    RomFS asset staging, themed lower-screen UI (`3ds_franbow_ui.c`), `data.win`-only SD layout.
+
+### `patches/cinnamon_franbow_autodetect.patch`
+
+Accepts the single `3ds/cinnamon/<game>/` folder produced by the Project Sunshine web
+preprocessor without renaming it — the app finds the only preprocessed game on the SD card.
 
 ### `patches/cinnamon_franbow.patch` (legacy)
 

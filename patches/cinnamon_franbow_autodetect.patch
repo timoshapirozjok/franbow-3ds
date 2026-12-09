@@ -1,0 +1,47 @@
+diff --git a/src/3ds/main.c b/src/3ds/main.c
+index 839f618..582164c 100644
+--- a/src/3ds/main.c
++++ b/src/3ds/main.c
+@@ -171,6 +171,42 @@ static char* n3ds_chooseDataWinPath(bool citroReady, bool* cancelled) {
+             "Using %s", candidates[i]);
+         return safeStrdup(candidates[i]);
+     }
++
++    /* The official Project Sunshine web preprocessor writes the game to
++     * sdmc:/3ds/cinnamon/<game folder>/data.win.  Accept that layout as-is
++     * when it is the only game folder on the SD card, so users can extract
++     * the generated zip at the SD root without renaming anything. */
++    {
++        static const char* const legacyRoot = "sdmc:/3ds/cinnamon";
++        DIR* dir = opendir(legacyRoot);
++        char* found = NULL;
++        int foundCount = 0;
++        if (dir != NULL) {
++            struct dirent* entry = NULL;
++            while ((entry = readdir(dir)) != NULL) {
++                const char* name = entry->d_name;
++                if (name == NULL || name[0] == '\0' || strcmp(name, ".") == 0 ||
++                    strcmp(name, "..") == 0)
++                    continue;
++                char candidate[1024];
++                int length = snprintf(candidate, sizeof(candidate),
++                    "%s/%s/data.win", legacyRoot, name);
++                if (length < 0 || (size_t)length >= sizeof(candidate)) continue;
++                if (!n3ds_fsPathExists(candidate)) continue;
++                ++foundCount;
++                free(found);
++                found = safeStrdup(candidate);
++            }
++            closedir(dir);
++        }
++        if (foundCount == 1 && found != NULL) {
++            snprintf(gN3DSDataWinStatusLine, sizeof(gN3DSDataWinStatusLine),
++                "Using %s", found);
++            return found;
++        }
++        free(found);
++    }
++
+     snprintf(gN3DSDataWinStatusLine, sizeof(gN3DSDataWinStatusLine),
+         "Put data.win into /" N3DS_DATA_FOLDER "/ and start again.");
+     (void)citroReady;
