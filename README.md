@@ -6,23 +6,41 @@ GameMaker runner by Project Sunshine.
 
 ![Fran Bow on 3DS](screenshots/screenshot_dialogue.png)
 
-The 3DS build is a **dedicated application**: install the CIA, drop in your own `data.win`, play.
-No Cinnamon Launcher entry is needed.
+The 3DS build is a **dedicated application**: install the CIA, put your preprocessed game data on
+the SD card, play. No Cinnamon Launcher entry is needed.
 
 This repo contains **engine patches**, **build scripts**, a **guide** and **screenshots**.
 It contains **no game files** — you must own Fran Bow.
 
-> The prebuilt `.cia` is **not** distributed here. The standalone app bundles assets derived from
-> the game, so build it yourself from your own copy.
+> **The release CIA is engine-only.** It contains no Fran Bow assets. You preprocess your own
+> `data.win` once (the easy way is the official web preprocessor below) and copy the result to
+> the SD card. A CIA with the game assets baked in is **not** distributed.
+
+## Install (easiest — no building)
+
+1. **Install the app:** download `franbow3ds.cia` from
+   [Releases](https://github.com/timoshapirozjok/franbow-3ds/releases/latest) and install it with
+   **FBI**.
+2. **Preprocess your `data.win` in the browser:** open the
+   [Project Sunshine Preprocessor](https://project-sunshine-native.github.io/website/patcher.html),
+   choose **Other** + **3DS**, select the folder that contains your legacy `data.win`, and click
+   **Preprocess**.
+3. **Copy the result to the SD card.** Extract the downloaded zip. You will get
+   `3ds/cinnamon/<your folder>/` with `data.win`, `gfx/`, `audio/`, music and PNGs. Then either:
+   - rename that folder to `franbow` and place it at `/3ds/cinnamon/franbow/`, **or**
+   - copy its contents into `/3ds/franbow3ds/`.
+4. Launch **Fran Bow** from the HOME menu.
+
+If you already have a preprocessed folder at `/3ds/cinnamon/franbow/` from the launcher version,
+just install the CIA — the app will use it.
 
 ## Features
 
 - Dedicated **"Fran Bow"** icon on the HOME menu (standalone CIA, not a launcher entry).
-- Preprocessed graphics, audio and music are bundled in the app's RomFS — only `data.win` goes
-  on the SD card.
 - Themed lower screen with an aiming area and an A/B button legend.
 - Circle pad / C-stick / stylus cursor, **A = left click**, **B = right click**.
 - Saves in `/3ds/franbow3ds/saves/`.
+- Source build can bundle the preprocessed assets in RomFS so only `data.win` is needed on SD.
 
 ## Requirements
 
@@ -30,10 +48,10 @@ It contains **no game files** — you must own Fran Bow.
   - **GOG:** *Fran Bow GameMaker Legacy* in **Extras** (or the offline legacy installer).
   - **Steam:** the *"Game Maker Legacy"* launch option.
 - A modded 3DS (Luma3DS). **New 3DS / New 2DS recommended** (RAM).
-- For building: devkitPro (`3ds-dev`, `3ds-libvorbisidec`, `3ds-libogg`), CMake, a C compiler,
-  `git`, Python 3 + Pillow.
+- For building from source: devkitPro (`3ds-dev`, `3ds-libvorbisidec`, `3ds-libogg`), CMake,
+  a C compiler, `git`, Python 3 + Pillow.
 
-## Quick start
+## Build from source (optional)
 
 ```sh
 git clone https://github.com/timoshapirozjok/franbow-3ds
@@ -45,16 +63,10 @@ cd franbow-3ds
 # -> dist/franbow3ds.3dsx
 ```
 
-Then:
+This build **bundles** the preprocessed assets in the app's RomFS, so on the SD card you only need
+your own `data.win` at `/3ds/franbow3ds/data.win`.
 
-1. Install `dist/franbow3ds.cia` with **FBI**.
-2. Create `/3ds/franbow3ds/` on the SD card and copy **only** your own `data.win` there:
-   ```
-   /3ds/franbow3ds/data.win
-   ```
-3. Launch **Fran Bow** from the HOME menu.
-
-## Manual build
+### Manual build
 
 If you already have a preprocessed folder (`data.win`, `gfx/atlas.bin`, `audio/*.bin`, `*.ogg`,
 loose `*.png`):
@@ -93,10 +105,10 @@ Use it if you prefer to run Fran Bow as a game folder inside **Cinnamon Launcher
 ## Legal
 
 - **Cinnamon / Butterscotch** are licensed under **AGPL-3.0**. The patches are derivative works
-  and are distributed under the same license (see `LICENSE`). If you distribute a compiled
-  binary, you must also make the corresponding source available.
-- **Fran Bow** © **Killmonday Games**. No game data is included. Buy the game and build your own
-  assets. Do not redistribute the resulting CIA — it contains assets derived from the game.
+  and are distributed under the same license (see `LICENSE`). The release binaries are built from
+  this source; the corresponding source is this repository plus the upstream Cinnamon sources.
+- **Fran Bow** © **Killmonday Games**. No game data is included. Buy the game and preprocess your
+  own assets. Do not redistribute a CIA that contains the game assets.
 - This project is not affiliated with or endorsed by Killmonday Games.
 
 ## Credits

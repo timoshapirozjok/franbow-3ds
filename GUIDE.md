@@ -7,6 +7,31 @@ Expanded write-up for Reddit/GBAtemp. The 3DS build is a **dedicated application
 
 ---
 
+## Quick install (no building)
+
+The release `franbow3ds.cia` is **engine-only** — it contains no Fran Bow assets. You only need to
+preprocess your own `data.win` once.
+
+1. Download `franbow3ds.cia` from
+   [Releases](https://github.com/timoshapirozjok/franbow-3ds/releases/latest) and install it with
+   **FBI**.
+2. Open the
+   [Project Sunshine Preprocessor](https://project-sunshine-native.github.io/website/patcher.html)
+   in a desktop browser. Choose **Other** + **3DS**, select the folder that contains your legacy
+   `data.win`, and click **Preprocess**.
+3. Extract the downloaded zip. It contains `3ds/cinnamon/<your folder>/` with `data.win`, `gfx/`,
+   `audio/`, music and PNGs. Then either:
+   - rename that folder to `franbow` and place it at `/3ds/cinnamon/franbow/`, **or**
+   - copy its contents into `/3ds/franbow3ds/`.
+4. Launch **Fran Bow** from the HOME menu.
+
+Already have a preprocessed folder at `/3ds/cinnamon/franbow/` from the launcher version? Just
+install the CIA — the app will use it.
+
+The rest of this guide is for building from source (optional).
+
+---
+
 ## 0. Background
 
 Fran Bow (before the 2023 remake) is a **GameMaker: Studio** game. GameMaker games
@@ -76,6 +101,8 @@ cp "/path/to/Fran Bow/"*.png work/franbow/
 ---
 
 ## 4. Build the standalone 3DS app
+
+> Skip this if you used the quick-install route above (prebuilt CIA + web preprocessor).
 
 Install devkitPro (`3ds-dev`, `3ds-libvorbisidec`, `3ds-libogg`, plus `tex3ds`,
 which ships with `3ds-dev`). Then, from this repository:
